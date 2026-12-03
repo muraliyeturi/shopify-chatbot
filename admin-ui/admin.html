@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chatbot dashboard</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f6f8; --surface-1: #ffffff; --border: #e3e5e8;
+      --text-primary: #191919; --text-secondary: #666666;
+      --series-1: #257de0; --grid: #ececec; --accent: #257de0;
+      --user-bubble: #eaf2fc;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --bg: #111111; --surface-1: #191919; --border: #2e2e2e;
+        --text-primary: #efefef; --text-secondary: #9c9c9c;
+        --series-1: #338ced; --grid: #2a2a2a; --accent: #338ced;
+        --user-bubble: #1d2a3a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text-primary); font-size: 14px; }
+    header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; background: var(--surface-1);
+      border-bottom: 1px solid var(--border); }
+    header h1 { font-size: 18px; margin: 0; flex: 1; }
+    .muted { color: var(--text-secondary); }
+    main { padding: 20px 24px; display: grid; gap: 16px; }
+    .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .card h2 { font-size: 14px; margin: 0 0 12px; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+    .tile .label { font-size: 12px; color: var(--text-secondary); }
+    .tile .value { font-size: 28px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .row2 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .row2, .split { grid-template-columns: 1fr !important; } }
+    .chart { position: relative; }
+    .chart svg { width: 100%; height: 200px; display: block; }
+    .chart text { fill: var(--text-secondary); font-size: 11px; }
+    .tooltip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.15); display: none;
+      white-space: nowrap; }
+    .topic-row { display: grid; grid-template-columns: 80px 1fr 40px; align-items: center; gap: 8px; margin: 8px 0; }
+    .topic-bar { height: 12px; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
+    .topic-row .n { text-align: right; font-variant-numeric: tabular-nums; }
+    .questions { max-height: 280px; overflow-y: auto; }
+    .q { padding: 8px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+    .q:hover .q-text { color: var(--accent); }
+    .q .q-meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+    .split { display: grid; grid-template-columns: minmax(340px, 1fr) 1.3fr; gap: 16px; align-items: start; }
+    .filters { display: flex; gap: 8px; margin-bottom: 10px; }
+    .filters input, .filters select { padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--surface-1); color: var(--text-primary); font-size: 13px; }
+    .filters input { flex: 1; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; font-size: 12px; color: var(--text-secondary); font-weight: 500; padding: 6px 8px;
+      border-bottom: 1px solid var(--border); }
+    td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover, tbody tr.sel { background: var(--user-bubble); }
+    .ellipsis { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px;
+      border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
+    .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; }
+    button { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1);
+      color: var(--text-primary); cursor: pointer; font-size: 13px; }
+    button:disabled { opacity: .45; cursor: default; }
+    .transcript { max-height: 640px; overflow-y: auto; }
+    .bubble { padding: 9px 12px; border-radius: 10px; margin: 8px 0; white-space: pre-wrap; word-wrap: break-word;
+      line-height: 1.45; max-width: 92%; }
+    .bubble.user { background: var(--user-bubble); margin-left: auto; }
+    .bubble.assistant { border: 1px solid var(--border); }
+    .bubble .who { font-size: 11px; color: var(--text-secondary); margin-bottom: 3px; }
+    .empty { padding: 40px 0; text-align: center; color: var(--text-secondary); }
+    .linkish { color: var(--accent); cursor: pointer; text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Chatbot dashboard</h1>
+    <span class="muted" id="updated"></span>
+    <button id="refresh" type="button">Refresh</button>
+  </header>
+  <main>
+    <section class="tiles" id="tiles"></section>
+
+    <section class="row2">
+      <div class="card">
+        <h2>New conversations per day <span class="muted">(last 14 days)</span></h2>
+        <div class="chart" id="perDay"></div>
+      </div>
+      <div class="card">
+        <h2>What customers ask about</h2>
+        <div id="topics"></div>
+        <p class="muted" style="font-size:12px;margin:10px 0 0">Topic comes from what the bot looked up:
+          order lookups → Orders, product searches → Products, everything else → General.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Latest customer questions</h2>
+      <div class="questions" id="questions"></div>
+    </section>
+
+    <section class="split">
+      <div class="card">
+        <h2>Conversations</h2>
+        <div class="filters">
+          <input id="search" type="search" placeholder="Search customer or message text…">
+          <select id="topicFilter">
+            <option value="">All topics</option>
+            <option>Orders</option><option>Products</option><option>General</option>
+          </select>
+        </div>
+        <table>
+          <thead><tr><th>Customer</th><th>First question</th><th>Topic</th><th>Msgs</th><th>Last activity</th></tr></thead>
+          <tbody id="convRows"></tbody>
+        </table>
+        <div class="pager">
+          <span class="muted" id="pageInfo"></span>
+          <button id="prev" type="button">Previous</button>
+          <button id="next" type="button">Next</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2 id="detailTitle">Discussion history</h2>
+        <div id="detail" class="transcript"><div class="empty">Select a conversation to read it.</div></div>
+      </div>
+    </section>
+  </main>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>
